@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Distribuidora CompraloTodo - Lista de Precios</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f0f2f5; color: #1a1a2e; min-height: 100vh; }
+
+  .header { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); color: white; padding: 24px 32px; }
+
+  .container { max-width: 1100px; margin: 0 auto; padding: 24px; }
+
+  .upload-section { display: flex; gap: 16px; margin-bottom: 24px; }
+  .upload-box {
+    flex: 1; border: 2px dashed #cbd5e1; border-radius: 12px; padding: 32px 24px;
+    text-align: center; background: white; cursor: pointer; transition: all 0.2s;
+  }
+  .upload-box:hover { border-color: #3b82f6; background: #f8fafc; }
+  .upload-box.loaded { border-color: #22c55e; border-style: solid; background: #f0fdf4; }
+  .upload-box .icon { font-size: 36px; margin-bottom: 8px; }
+  .upload-box .label { font-size: 15px; font-weight: 600; color: #334155; }
+  .upload-box .sublabel { font-size: 12px; color: #94a3b8; margin-top: 4px; }
+  .upload-box .status { font-size: 13px; color: #22c55e; font-weight: 600; margin-top: 8px; }
+  .upload-box input { display: none; }
+
+  .config-row { display: flex; gap: 16px; margin-bottom: 24px; align-items: flex-end; }
+  .config-group { background: white; border-radius: 12px; padding: 16px 20px; flex: 1; }
+  .config-group label { font-size: 12px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 6px; }
+  .config-group input { width: 100%; padding: 8px 12px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 14px; }
+
+  .btn { border: none; padding: 12px 24px; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+  .btn:hover { transform: translateY(-1px); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+  .btn-generate { background: linear-gradient(135deg, #3b82f6, #2563eb); color: white; }
+  .btn-generate:hover { box-shadow: 0 4px 12px rgba(59,130,246,0.4); }
+  .btn-export { background: #22c55e; color: white; margin-left: 8px; padding: 10px 20px; border-radius: 8px; }
+  .btn-export:hover { background: #16a34a; }
+  .btn-print { background: #7c3aed; color: white; margin-left: 8px; padding: 10px 20px; border-radius: 8px; }
+
+  .results { background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+  .results-header { padding: 16px 20px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; }
+  .results-header h2 { font-size: 16px; font-weight: 600; }
+  .results-header .stats { font-size: 13px; color: #64748b; }
+
+  .table-wrap { overflow-x: auto; max-height: 70vh; overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead { position: sticky; top: 0; z-index: 10; }
+  th { background: #1a1a2e; color: white; padding: 10px 16px; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap; }
+  th.center { text-align: center; }
+  th.right { text-align: right; }
+  td { padding: 8px 16px; border-bottom: 1px solid #e8ecf0; }
+  tr:nth-child(even) td { background: #f8fafc; }
+  tr:hover td { background: #eef2ff !important; }
+  .center { text-align: center; }
+  .right { text-align: right; font-variant-numeric: tabular-nums; }
+
+  .stock-high { color: #15803d; font-weight: 700; }
+  .stock-mid { color: #a16207; font-weight: 700; }
+  .stock-low { color: #dc2626; font-weight: 700; }
+  .price-bulto { color: #1d4ed8; font-weight: 600; }
+  .price-pallet { color: #16a34a; font-weight: 600; }
+  .price-pallet-full { color: #c2410c; font-weight: 600; }
+  .price-cell { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+  .price-edit { outline: none; cursor: text; padding: 3px 8px; border-radius: 6px; border: 1px solid transparent; transition: all 0.15s; min-width: 80px; text-align: right; }
+  .price-edit:hover { border-color: #cbd5e1; background: #fff; }
+  .price-edit:focus { border-color: #3b82f6; background: #fff; box-shadow: 0 0 0 3px rgba(59,130,246,0.1); }
+  .margen-edit { outline: none; cursor: text; padding: 1px 6px; border-radius: 4px; border: 1px solid transparent; font-size: 10px; color: #64748b; font-weight: 500; transition: all 0.15s; }
+  .margen-edit:hover { border-color: #e2e8f0; background: #fff; }
+  .margen-edit:focus { border-color: #3b82f6; background: #fff; color: #1a1a2e; }
+  .price-edited { background: #fef3c7 !important; }
+  .margen-neg { color: #dc2626 !important; font-weight: 700 !important; }
+  .cost-col { color: #64748b; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .cost-changed { background: #fee2e2 !important; position: relative; }
+  .cost-changed::after { content: '!'; position: absolute; top: 2px; right: 4px; font-size: 10px; font-weight: 700; color: #dc2626; }
+  .saved-badge { display: inline-block; background: #dbeafe; color: #1e40af; font-size: 9px; padding: 1px 5px; border-radius: 3px; margin-left: 4px; font-weight: 600; vertical-align: middle; }
+  .reset-btn { background: #f59e0b; color: white; margin-left: 8px; padding: 10px 20px; border-radius: 8px; border: none; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .reset-btn:hover { background: #d97706; }
+  .clear-saved-btn { background: #dc2626; color: white; margin-left: 8px; padding: 10px 20px; border-radius: 8px; border: none; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .clear-saved-btn:hover { background: #b91c1c; }
+
+  .search-box { padding: 14px 20px; border-bottom: 1px solid #e2e8f0; position: sticky; top: 0; background: white; z-index: 20; }
+  .search-input-wrap { position: relative; margin-bottom: 10px; }
+  .search-input-wrap::before { content: '🔍'; position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-size: 16px; opacity: 0.5; pointer-events: none; }
+  .search-box input { width: 100%; padding: 12px 40px 12px 42px; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 15px; outline: none; transition: all 0.15s; }
+  .search-box input:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.1); }
+  .clear-search { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: #e2e8f0; border: none; width: 24px; height: 24px; border-radius: 50%; cursor: pointer; font-size: 14px; color: #64748b; display: none; align-items: center; justify-content: center; padding: 0; }
+  .clear-search:hover { background: #cbd5e1; color: #1a1a2e; }
+  .clear-search.visible { display: flex; }
+  .filter-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { background: #f1f5f9; color: #64748b; border: 1px solid #e2e8f0; padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.15s; user-select: none; }
+  .chip:hover { background: #e2e8f0; }
+  .chip.active { background: #3b82f6; color: white; border-color: #3b82f6; }
+  .chip .count { opacity: 0.7; margin-left: 4px; font-weight: 500; }
+  .chip-ofertas { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+  .chip-ofertas:hover { background: #fde68a; }
+  .chip-ofertas.active { background: #f59e0b; color: white; border-color: #d97706; }
+  tr.oferta td { border-left: 3px solid #f59e0b; }
+  tr.oferta td:first-child { border-left: 3px solid #f59e0b; }
+  .oferta-badge { display: inline-block; background: #f59e0b; color: white; font-size: 9px; padding: 1px 6px; border-radius: 3px; margin-left: 4px; font-weight: 700; vertical-align: middle; }
+  mark { background: #fef08a; color: inherit; padding: 1px 2px; border-radius: 2px; }
+
+  .row-check, .header-check { width: 16px; height: 16px; cursor: pointer; accent-color: #3b82f6; }
+  tr.selected td { background: #dbeafe !important; }
+
+  .bulk-bar {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: #1a1a2e; color: white; padding: 14px 20px; border-radius: 14px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+    display: none; align-items: center; gap: 16px; z-index: 1000; flex-wrap: wrap;
+    max-width: 95vw;
+  }
+  .bulk-bar.visible { display: flex; }
+  .bulk-count { font-weight: 700; font-size: 14px; padding-right: 8px; border-right: 1px solid #334155; }
+  .bulk-action { display: flex; align-items: center; gap: 6px; }
+  .bulk-action input {
+    width: 90px; padding: 8px 10px; border: 1px solid #334155; background: #0f172a;
+    color: white; border-radius: 6px; font-size: 13px; outline: none;
+  }
+  .bulk-action input:focus { border-color: #3b82f6; }
+  .bulk-action select {
+    padding: 8px 10px; border: 1px solid #334155; background: #0f172a;
+    color: white; border-radius: 6px; font-size: 13px; outline: none; cursor: pointer;
+  }
+  .bulk-action button {
+    background: #3b82f6; color: white; border: none; padding: 8px 14px;
+    border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .bulk-action button:hover { background: #2563eb; }
+  .bulk-clear {
+    background: transparent; color: #94a3b8; border: 1px solid #334155; padding: 8px 14px;
+    border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .bulk-clear:hover { background: #334155; color: white; }
+
+  @media print {
+    .bulk-bar, .row-check, .header-check, th.check-col, td.check-col { display: none !important; }
+  }
+
+  .empty-state { text-align: center; padding: 60px 20px; color: #94a3b8; }
+  .empty-state .icon { font-size: 48px; margin-bottom: 12px; }
+  .footer-text { text-align: center; padding: 16px; font-size: 11px; color: #94a3b8; font-style: italic; border-top: 1px solid #e8ecf0; }
+
+  @media print {
+    .header, .upload-section, .config-row, .search-box, .btn-export, .btn-print, .reset-btn, .clear-saved-btn, .results-header .stats { display: none; }
+    .results { box-shadow: none; overflow: visible; }
+    .table-wrap { max-height: none !important; overflow: visible !important; }
+    body { background: white; }
+    .container { padding: 0; max-width: 100%; }
+    table { font-size: 11px; page-break-inside: auto; }
+    thead { display: table-header-group; }
+    tfoot { display: table-footer-group; }
+    tr { page-break-inside: avoid; page-break-after: auto; }
+    th { background: #1a1a2e !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    tr:nth-child(even) td { background: #f8fafc !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    /* Ocultar info interna: costo, margen, checks, saved badge, cost changed indicator */
+    .cost-header, .cost-col, .margen-edit, .saved-badge, .cost-changed::after { display: none !important; }
+    tr.cost-changed { background: transparent !important; }
+    .price-edit { padding: 0 !important; border: none !important; }
+    .price-cell { gap: 0 !important; }
+    /* Simplificar headers de precio: sacar subtitulo "(precio / margen %)" */
+    .price-header-sub { display: none !important; }
+    /* Ocultar barra oferta en filas oferta en print (si se quiere dejar solo precios neutros) */
+    tr.oferta td { border-left: none !important; }
+    /* Titulo grande centrado en print */
+    .results-header { padding: 16px 20px !important; border-bottom: 2px solid #1a1a2e !important; }
+    .results-header h2 { font-size: 22px !important; text-align: center; text-transform: uppercase; letter-spacing: 1px; width: 100%; color: #1a1a2e; font-weight: 700; }
+    .results-header > div { display: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div style="display:flex; align-items:center; gap:16px; justify-content:center;">
+    <svg width="48" height="48" viewBox="0 0 52 52" fill="none">
+      <rect width="52" height="52" rx="12" fill="url(#lg)"/>
+      <path d="M14 18h24l-3 16H17L14 18z" fill="none" stroke="white" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M14 18l-3-5" stroke="white" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="20" cy="38" r="2.5" fill="white"/><circle cx="32" cy="38" r="2.5" fill="white"/>
+      <path d="M22 25l3 3 5-6" stroke="#fbbf24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <defs><linearGradient id="lg" x1="0" y1="0" x2="52" y2="52"><stop stop-color="#f59e0b"/><stop offset="1" stop-color="#ef4444"/></linearGradient></defs>
+    </svg>
+    <div style="text-align:center;">
+      <h1 style="font-size:28px; letter-spacing:-0.5px;">DISTRIBUIDORA COMPRALOTODO</h1>
+      <p style="opacity:0.6; font-size:13px; margin-top:2px;">Generador de Lista de Precios</p>
+    </div>
+  </div>
+</div>
+
+<div class="container">
+  <div class="upload-section">
+    <label class="upload-box" id="stockBox">
+      <div class="icon">📦</div>
+      <div class="label">Stock Disponible</div>
+      <div class="sublabel">Arrastr&aacute; o hac&eacute; clic para cargar .xlsx</div>
+      <div class="status" id="stockStatus"></div>
+      <input type="file" id="stockFile" accept=".xlsx,.xls">
+    </label>
+    <label class="upload-box" id="preciosBox">
+      <div class="icon">💰</div>
+      <div class="label">Plantilla Precios</div>
+      <div class="sublabel">Arrastr&aacute; o hac&eacute; clic para cargar .xlsx</div>
+      <div class="status" id="preciosStatus"></div>
+      <input type="file" id="preciosFile" accept=".xlsx,.xls">
+    </label>
+  </div>
+
+  <div class="config-row">
+    <div class="config-group">
+      <label>Margen Bulto (%)</label>
+      <input type="number" id="margenBulto" value="12" min="0" max="100" step="0.5">
+    </div>
+    <div class="config-group">
+      <label>Margen Medio Pallet (%)</label>
+      <input type="number" id="margenPallet" value="10" min="0" max="100" step="0.5">
+    </div>
+    <div class="config-group">
+      <label>Margen Pallet Cerrado (%)</label>
+      <input type="number" id="margenPalletCerrado" value="8" min="0" max="100" step="0.5">
+    </div>
+    <button class="btn btn-generate" id="btnGenerar" disabled>Generar Lista</button>
+  </div>
+
+  <div class="results" id="results" style="display:none;">
+    <div class="results-header">
+      <h2 id="resultsTitle">Lista de Precios</h2>
+      <div>
+        <span class="stats" id="resultsStats"></span>
+        <button class="reset-btn" onclick="resetEdits()">Reset Ediciones</button>
+        <button class="clear-saved-btn" onclick="clearSavedEdits()">Borrar Guardados</button>
+        <button class="btn btn-export" onclick="exportarExcel()">Exportar Excel</button>
+        <button class="btn btn-print" onclick="window.print()">Imprimir PDF</button>
+      </div>
+    </div>
+    <div class="search-box">
+      <div class="search-input-wrap">
+        <input type="text" id="searchInput" placeholder="Buscar por c&oacute;digo o descripci&oacute;n...">
+        <button class="clear-search" id="clearSearch" title="Limpiar b&uacute;squeda">&times;</button>
+      </div>
+      <div class="filter-chips" id="filterChips">
+        <div class="chip active" data-filter="all">Todos <span class="count" id="countAll"></span></div>
+        <div class="chip chip-ofertas" data-filter="ofertas">&#128293; Ofertas <span class="count" id="countOfertas"></span></div>
+        <div class="chip" data-filter="editados">Editados <span class="count" id="countEditados"></span></div>
+        <div class="chip" data-filter="costoChanged">Costo cambi&oacute; <span class="count" id="countCosto"></span></div>
+        <div class="chip" data-filter="stockHigh">Stock alto <span class="count" id="countStockHigh"></span></div>
+        <div class="chip" data-filter="stockLow">Stock bajo <span class="count" id="countStockLow"></span></div>
+        <div class="chip" data-filter="margenNeg">Margen negativo <span class="count" id="countMargenNeg"></span></div>
+      </div>
+    </div>
+    <div class="table-wrap" id="tableWrap"></div>
+    <div class="footer-text" id="footerText"></div>
+  </div>
+
+  <div class="bulk-bar" id="bulkBar">
+    <span class="bulk-count" id="bulkCount">0 seleccionados</span>
+    <div class="bulk-action">
+      <input type="number" id="bulkMargen" placeholder="Margen %" step="0.5">
+      <select id="bulkMargenCol">
+        <option value="all">Todas</option>
+        <option value="bulto">Bulto</option>
+        <option value="medio">1/2 Pallet</option>
+        <option value="cerrado">Pallet Cerrado</option>
+      </select>
+      <button onclick="aplicarBulkMargen()">Aplicar margen</button>
+    </div>
+    <div class="bulk-action">
+      <input type="number" id="bulkPrecio" placeholder="Precio $" step="0.01">
+      <select id="bulkPrecioCol">
+        <option value="bulto">Bulto</option>
+        <option value="medio">1/2 Pallet</option>
+        <option value="cerrado">Pallet Cerrado</option>
+      </select>
+      <button onclick="aplicarBulkPrecio()">Aplicar precio</button>
+    </div>
+    <div class="bulk-action">
+      <button style="background:#f59e0b;" onclick="toggleBulkOferta(true)">&#128293; Marcar oferta</button>
+      <button style="background:#64748b;" onclick="toggleBulkOferta(false)">Quitar oferta</button>
+    </div>
+    <button class="bulk-clear" onclick="clearSelection()">Deseleccionar</button>
+  </div>
+
+  <div id="emptyState" class="results" style="margin-top:0;">
+    <div class="empty-state">
+      <div class="icon">📋</div>
+      <p>Carg&aacute; ambos archivos y presion&aacute; <strong>Generar Lista</strong></p>
+    </div>
+  </div>
+</div>
+
+<script>
+let stockData = null;
+let preciosData = null;
+let listaFinal = [];
+
+const STORAGE_KEY = 'compralotodo_precio_edits_v2';
+
+function loadSavedEdits() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch { return {}; }
+}
+
+function saveEditsToStorage() {
+  const edits = {};
+  listaFinal.forEach(r => {
+    if (r.editado.bulto || r.editado.medio || r.editado.cerrado || r.esOferta) {
+      edits[r.codigo] = {
+        precioBulto: r.precioBulto,
+        precioMedioPallet: r.precioMedioPallet,
+        precioPalletCerrado: r.precioPalletCerrado,
+        editado: { ...r.editado },
+        esOferta: r.esOferta || false,
+        costoBaseGuardado: r.costoBase,
+        fecha: new Date().toISOString(),
+      };
+    }
+  });
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(edits));
+}
+
+function clearSavedEdits() {
+  if (!confirm('Borrar TODAS las ediciones guardadas del navegador? Esta acción no se puede deshacer.')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  listaFinal.forEach(r => {
+    r.editado = { bulto: false, medio: false, cerrado: false };
+    r.costoAnterior = null;
+  });
+  resetEdits(true);
+}
+
+let activeFilter = 'all';
+const selectedCodigos = new Set();
+
+function updateBulkBar() {
+  const bar = document.getElementById('bulkBar');
+  const count = selectedCodigos.size;
+  if (count > 0) {
+    bar.classList.add('visible');
+    document.getElementById('bulkCount').textContent = count + ' seleccionado' + (count > 1 ? 's' : '');
+  } else {
+    bar.classList.remove('visible');
+  }
+}
+
+function clearSelection() {
+  selectedCodigos.clear();
+  updateBulkBar();
+  filtrarTabla();
+}
+
+function aplicarBulkMargen() {
+  const margen = parseFloat(document.getElementById('bulkMargen').value);
+  if (isNaN(margen)) { alert('Ingresá un margen válido (%)'); return; }
+  const col = document.getElementById('bulkMargenCol').value;
+  const n = selectedCodigos.size;
+  if (!confirm('Aplicar margen ' + margen + '% a ' + n + ' producto' + (n > 1 ? 's' : '') + ' en columna "' + (col === 'all' ? 'Todas' : col) + '"?')) return;
+
+  listaFinal.forEach(r => {
+    if (!selectedCodigos.has(r.codigo)) return;
+    if (!r.costoBase || r.costoBase <= 0) return;
+    const nuevoPrecio = r.costoBase * (1 + margen / 100);
+    if (col === 'all' || col === 'bulto') { r.precioBulto = nuevoPrecio; r.editado.bulto = true; }
+    if (col === 'all' || col === 'medio') { r.precioMedioPallet = nuevoPrecio; r.editado.medio = true; }
+    if (col === 'all' || col === 'cerrado') { r.precioPalletCerrado = nuevoPrecio; r.editado.cerrado = true; }
+  });
+  saveEditsToStorage();
+  filtrarTabla();
+  document.getElementById('bulkMargen').value = '';
+}
+
+function toggleBulkOferta(activar) {
+  const n = selectedCodigos.size;
+  if (n === 0) return;
+  const accion = activar ? 'marcar como OFERTA' : 'quitar de OFERTAS';
+  if (!confirm(accion.charAt(0).toUpperCase() + accion.slice(1) + ' a ' + n + ' producto' + (n > 1 ? 's' : '') + '?')) return;
+
+  listaFinal.forEach(r => {
+    if (!selectedCodigos.has(r.codigo)) return;
+    r.esOferta = activar;
+  });
+  saveEditsToStorage();
+  filtrarTabla();
+}
+
+function aplicarBulkPrecio() {
+  const precio = parseFloat(document.getElementById('bulkPrecio').value);
+  if (isNaN(precio) || precio < 0) { alert('Ingresá un precio válido'); return; }
+  const col = document.getElementById('bulkPrecioCol').value;
+  const n = selectedCodigos.size;
+  if (!confirm('Aplicar precio fijo $' + precio.toFixed(2) + ' a ' + n + ' producto' + (n > 1 ? 's' : '') + ' en columna "' + col + '"?\n\nOjo: esto ignora el costo individual de cada producto.')) return;
+
+  listaFinal.forEach(r => {
+    if (!selectedCodigos.has(r.codigo)) return;
+    if (col === 'bulto') { r.precioBulto = precio; r.editado.bulto = true; }
+    if (col === 'medio') { r.precioMedioPallet = precio; r.editado.medio = true; }
+    if (col === 'cerrado') { r.precioPalletCerrado = precio; r.editado.cerrado = true; }
+  });
+  saveEditsToStorage();
+  filtrarTabla();
+  document.getElementById('bulkPrecio').value = '';
+}
+
+document.getElementById('stockFile').addEventListener('change', e => loadFile(e, 'stock'));
+document.getElementById('preciosFile').addEventListener('change', e => loadFile(e, 'precios'));
+document.getElementById('btnGenerar').addEventListener('click', generarLista);
+document.getElementById('searchInput').addEventListener('input', filtrarTabla);
+document.getElementById('clearSearch').addEventListener('click', () => {
+  document.getElementById('searchInput').value = '';
+  filtrarTabla();
+  document.getElementById('searchInput').focus();
+});
+document.getElementById('filterChips').addEventListener('click', e => {
+  const chip = e.target.closest('.chip');
+  if (!chip) return;
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+  chip.classList.add('active');
+  activeFilter = chip.dataset.filter;
+  filtrarTabla();
+});
+
+['stockBox', 'preciosBox'].forEach(id => {
+  const box = document.getElementById(id);
+  box.addEventListener('dragover', e => { e.preventDefault(); box.style.borderColor = '#3b82f6'; });
+  box.addEventListener('dragleave', () => { box.style.borderColor = ''; });
+  box.addEventListener('drop', e => {
+    e.preventDefault(); box.style.borderColor = '';
+    const file = e.dataTransfer.files[0];
+    if (file) processFile(file, id === 'stockBox' ? 'stock' : 'precios');
+  });
+});
+
+function loadFile(event, type) {
+  const file = event.target.files[0];
+  if (file) processFile(file, type);
+}
+
+function processFile(file, type) {
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const wb = XLSX.read(e.target.result, { type: 'array' });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const data = XLSX.utils.sheet_to_json(ws);
+    if (type === 'stock') {
+      stockData = data;
+      document.getElementById('stockBox').classList.add('loaded');
+      document.getElementById('stockStatus').textContent = data.length + ' productos cargados';
+    } else {
+      const header = data[0];
+      const rows = data.slice(1).map(row => {
+        const obj = {};
+        const keys = Object.keys(row);
+        const headerKeys = Object.keys(header);
+        headerKeys.forEach((hk, i) => { obj[header[hk]] = row[keys[i]]; });
+        return obj;
+      });
+      preciosData = rows;
+      document.getElementById('preciosBox').classList.add('loaded');
+      document.getElementById('preciosStatus').textContent = rows.length + ' registros cargados';
+    }
+    document.getElementById('btnGenerar').disabled = !(stockData && preciosData);
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function generarLista() {
+  const margenBulto = parseFloat(document.getElementById('margenBulto').value) / 100;
+  const margenPallet = parseFloat(document.getElementById('margenPallet').value) / 100;
+  const margenPalletCerrado = parseFloat(document.getElementById('margenPalletCerrado').value) / 100;
+
+  const savedEdits = loadSavedEdits();
+
+  const preciosCostoCero = preciosData.filter(p => {
+    const desc = (p['Descripción'] || p['Descripcion'] || '').toString().toLowerCase();
+    const cod = p['Cod.'];
+    return desc.includes('costo cero') || desc.includes('costo zero') || cod === 5 || cod === '5';
+  });
+
+  const preciosMap = new Map();
+  (preciosCostoCero.length > 0 ? preciosCostoCero : preciosData).forEach(p => {
+    const cod = p['Artículo'] || p['Articulo'] || p['ARTICULO'];
+    if (cod != null) preciosMap.set(Number(cod), p);
+  });
+
+  listaFinal = [];
+  stockData.forEach(s => {
+    if (s['ANULADO'] === 'SI') return;
+    const bultos = Number(s['Bultos'] || 0);
+    const unidades = Number(s['Unidades'] || 0);
+    if (bultos === 0 && unidades === 0) return;
+
+    const cod = Number(s['Código Artículo'] || s['Codigo Articulo']);
+    const precio = preciosMap.get(cod);
+    const precioFinal = precio ? parseFloat(precio['Precio Final'] || 0) : 0;
+
+    const item = {
+      codigo: cod,
+      descripcion: s['Descripción'] || s['Descripcion'] || '',
+      bultos: bultos,
+      costoBase: precioFinal,
+      precioBulto: precioFinal * (1 + margenBulto),
+      precioMedioPallet: precioFinal * (1 + margenPallet),
+      precioPalletCerrado: precioFinal * (1 + margenPalletCerrado),
+      editado: { bulto: false, medio: false, cerrado: false },
+      esOferta: false,
+      costoAnterior: null,
+      precioBultoAnterior: null,
+      margenBultoAnterior: null,
+    };
+
+    // Restaurar ediciones guardadas si existen para este código
+    const saved = savedEdits[cod];
+    if (saved) {
+      if (saved.editado.bulto) item.precioBulto = saved.precioBulto;
+      if (saved.editado.medio) item.precioMedioPallet = saved.precioMedioPallet;
+      if (saved.editado.cerrado) item.precioPalletCerrado = saved.precioPalletCerrado;
+      item.editado = { ...saved.editado };
+      item.esOferta = saved.esOferta || false;
+      // Detectar cambio de costo
+      if (saved.costoBaseGuardado != null && Math.abs(saved.costoBaseGuardado - precioFinal) > 0.01) {
+        item.costoAnterior = saved.costoBaseGuardado;
+        item.precioBultoAnterior = saved.precioBulto;
+        item.margenBultoAnterior = saved.costoBaseGuardado > 0
+          ? ((saved.precioBulto / saved.costoBaseGuardado) - 1) * 100
+          : null;
+      }
+    }
+
+    listaFinal.push(item);
+  });
+
+  listaFinal.sort((a, b) => b.bultos - a.bultos);
+
+  document.getElementById('results').style.display = '';
+  document.getElementById('emptyState').style.display = 'none';
+
+  // Reset filtro, query y selección, luego filtrar
+  activeFilter = 'all';
+  selectedCodigos.clear();
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+  document.querySelector('.chip[data-filter="all"]').classList.add('active');
+  document.getElementById('searchInput').value = '';
+  filtrarTabla();
+  document.getElementById('footerText').textContent =
+    'Distribuidora CompraloTodo - Lista generada el ' + new Date().toLocaleDateString('es-AR') +
+    ' a las ' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+}
+
+function fmtNum(n) {
+  return n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function fmtMargen(n) {
+  return n.toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}
+
+function parseNum(txt) {
+  const clean = txt.replace(/\$/g, '').replace(/%/g, '').replace(/\./g, '').replace(',', '.').trim();
+  const n = parseFloat(clean);
+  return isNaN(n) ? null : n;
+}
+
+function calcMargen(precio, costo) {
+  if (!costo || costo <= 0) return 0;
+  return ((precio / costo) - 1) * 100;
+}
+
+function precioCellHtml(r, idx, field, priceValue, colorClass) {
+  const margen = calcMargen(priceValue, r.costoBase);
+  const isEdited = r.editado[field === 'bulto' ? 'bulto' : field === 'medio' ? 'medio' : 'cerrado'];
+  const editedClass = isEdited ? 'price-edited' : '';
+  const margenClass = margen < 0 ? 'margen-neg' : '';
+  return '<td class="right ' + colorClass + '">' +
+    '<div class="price-cell">' +
+      '<span class="price-edit ' + editedClass + '" contenteditable="true" data-type="precio" data-field="' + field + '" data-idx="' + idx + '">$' + fmtNum(priceValue) + '</span>' +
+      '<span class="margen-edit ' + margenClass + '" contenteditable="true" data-type="margen" data-field="' + field + '" data-idx="' + idx + '">' + fmtMargen(margen) + '%</span>' +
+    '</div>' +
+  '</td>';
+}
+
+function costCellHtml(r) {
+  let html = '<td class="right cost-col' + (r.costoAnterior != null ? ' cost-changed' : '') + '">';
+  html += '$' + fmtNum(r.costoBase);
+  if (r.costoAnterior != null) {
+    html += '<div style="font-size:9px; color:#dc2626; margin-top:2px;">antes: $' + fmtNum(r.costoAnterior) + '</div>';
+  }
+  html += '</td>';
+  return html;
+}
+
+function renderTabla(data, query) {
+  // Percentiles siempre sobre la lista completa (no filtrada) para consistencia de color
+  const bultosArrFull = listaFinal.map(r => r.bultos).sort((a,b) => a - b);
+  const p33 = bultosArrFull[Math.floor(bultosArrFull.length * 0.33)] || 1;
+  const p66 = bultosArrFull[Math.floor(bultosArrFull.length * 0.66)] || 10;
+
+  // Estado del check del header: marcado si TODOS los visibles están seleccionados
+  const visibleCodigos = data.map(r => r.codigo);
+  const allVisibleSelected = visibleCodigos.length > 0 && visibleCodigos.every(c => selectedCodigos.has(c));
+
+  let html = '<table><thead><tr>' +
+    '<th class="center check-col"><input type="checkbox" class="header-check" id="headerCheck"' + (allVisibleSelected ? ' checked' : '') + '></th>' +
+    '<th class="center">Cod</th>' +
+    '<th class="center">Descripcion</th>' +
+    '<th class="center">Stock Bultos</th>' +
+    '<th class="right cost-header">Costo</th>' +
+    '<th class="right">Precio Bulto<br><span class="price-header-sub" style="font-weight:400; font-size:9px; opacity:0.7;">(precio / margen %)</span></th>' +
+    '<th class="right">Precio 1/2 Pallet<br><span class="price-header-sub" style="font-weight:400; font-size:9px; opacity:0.7;">(precio / margen %)</span></th>' +
+    '<th class="right">Precio Pallet Cerrado<br><span class="price-header-sub" style="font-weight:400; font-size:9px; opacity:0.7;">(precio / margen %)</span></th>' +
+    '</tr></thead><tbody>';
+
+  data.forEach(r => {
+    const level = r.bultos >= p66 ? 'high' : r.bultos >= p33 ? 'mid' : 'low';
+    const idx = listaFinal.indexOf(r);
+    const savedBadge = (r.editado.bulto || r.editado.medio || r.editado.cerrado) ? '<span class="saved-badge">GUARDADO</span>' : '';
+    const tooltip = r.costoAnterior != null
+      ? ' title="Costo cambió: era $' + fmtNum(r.costoAnterior) + ', precio bulto anterior era $' + fmtNum(r.precioBultoAnterior) + ' (margen ' + fmtMargen(r.margenBultoAnterior) + '%)"'
+      : '';
+
+    const codigoHtml = query ? highlightText(r.codigo, query) : r.codigo;
+    const descHtml = query ? highlightText(r.descripcion, query) : r.descripcion;
+    const isSelected = selectedCodigos.has(r.codigo);
+    const ofertaBadge = r.esOferta ? '<span class="oferta-badge">&#128293; OFERTA</span>' : '';
+    const rowClasses = [isSelected ? 'selected' : '', r.esOferta ? 'oferta' : ''].filter(Boolean).join(' ');
+
+    html += '<tr data-idx="' + idx + '" class="' + rowClasses + '"' + tooltip + '>' +
+      '<td class="center check-col"><input type="checkbox" class="row-check" data-cod="' + r.codigo + '"' + (isSelected ? ' checked' : '') + '></td>' +
+      '<td class="center" style="font-weight:600;">' + codigoHtml + '</td>' +
+      '<td class="center">' + descHtml + ofertaBadge + savedBadge + '</td>' +
+      '<td class="center stock-' + level + '">' + r.bultos + '</td>' +
+      costCellHtml(r) +
+      precioCellHtml(r, idx, 'bulto', r.precioBulto, 'price-bulto') +
+      precioCellHtml(r, idx, 'medio', r.precioMedioPallet, 'price-pallet') +
+      precioCellHtml(r, idx, 'cerrado', r.precioPalletCerrado, 'price-pallet-full') +
+      '</tr>';
+  });
+
+  html += '</tbody></table>';
+  document.getElementById('tableWrap').innerHTML = html;
+
+  bindEditableCells();
+  bindCheckboxes(visibleCodigos);
+  updateBulkBar();
+}
+
+function bindCheckboxes(visibleCodigos) {
+  document.querySelectorAll('.row-check').forEach(cb => {
+    cb.addEventListener('click', function(e) {
+      e.stopPropagation();
+      const cod = Number(this.dataset.cod);
+      if (this.checked) selectedCodigos.add(cod);
+      else selectedCodigos.delete(cod);
+      // Update UI of this row
+      this.closest('tr').classList.toggle('selected', this.checked);
+      // Update header check
+      const hc = document.getElementById('headerCheck');
+      if (hc) hc.checked = visibleCodigos.length > 0 && visibleCodigos.every(c => selectedCodigos.has(c));
+      updateBulkBar();
+    });
+  });
+
+  const hc = document.getElementById('headerCheck');
+  if (hc) {
+    hc.addEventListener('click', function(e) {
+      e.stopPropagation();
+      if (this.checked) {
+        visibleCodigos.forEach(c => selectedCodigos.add(c));
+      } else {
+        visibleCodigos.forEach(c => selectedCodigos.delete(c));
+      }
+      filtrarTabla();
+    });
+  }
+}
+
+function bindEditableCells() {
+  document.querySelectorAll('.price-edit, .margen-edit').forEach(el => {
+    el.addEventListener('focus', function() {
+      const range = document.createRange();
+      range.selectNodeContents(this);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    });
+    el.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') { e.preventDefault(); this.blur(); }
+      if (e.key === 'Escape') { e.preventDefault(); filtrarTabla(); }
+    });
+    el.addEventListener('blur', function() {
+      const idx = parseInt(this.dataset.idx);
+      const field = this.dataset.field;
+      const type = this.dataset.type;
+      const nuevo = parseNum(this.textContent);
+      if (nuevo == null) { filtrarTabla(); return; }
+      const r = listaFinal[idx];
+
+      let nuevoPrecio;
+      if (type === 'margen') {
+        // Editó margen → calcular precio desde costo
+        if (!r.costoBase || r.costoBase <= 0) { filtrarTabla(); return; }
+        nuevoPrecio = r.costoBase * (1 + nuevo / 100);
+      } else {
+        if (nuevo < 0) { filtrarTabla(); return; }
+        nuevoPrecio = nuevo;
+      }
+
+      if (field === 'bulto') {
+        const margenBulto = parseFloat(document.getElementById('margenBulto').value) / 100;
+        const margenPallet = parseFloat(document.getElementById('margenPallet').value) / 100;
+        const margenCerrado = parseFloat(document.getElementById('margenPalletCerrado').value) / 100;
+        // Derivar costo "efectivo" desde el precio bulto editado
+        const costoEfectivo = nuevoPrecio / (1 + margenBulto);
+        r.precioBulto = nuevoPrecio;
+        if (!r.editado.medio) r.precioMedioPallet = costoEfectivo * (1 + margenPallet);
+        if (!r.editado.cerrado) r.precioPalletCerrado = costoEfectivo * (1 + margenCerrado);
+        r.editado.bulto = true;
+      } else if (field === 'medio') {
+        r.precioMedioPallet = nuevoPrecio;
+        r.editado.medio = true;
+      } else if (field === 'cerrado') {
+        r.precioPalletCerrado = nuevoPrecio;
+        r.editado.cerrado = true;
+      }
+      saveEditsToStorage();
+      filtrarTabla();
+    });
+  });
+}
+
+function actualizarContadores() {
+  const total = listaFinal.length;
+  const editados = listaFinal.filter(r => r.editado.bulto || r.editado.medio || r.editado.cerrado).length;
+  const ofertas = listaFinal.filter(r => r.esOferta).length;
+  const costoChanged = listaFinal.filter(r => r.costoAnterior != null).length;
+
+  const bultosArr = listaFinal.map(r => r.bultos).sort((a,b) => a - b);
+  const p33 = bultosArr[Math.floor(bultosArr.length * 0.33)] || 1;
+  const p66 = bultosArr[Math.floor(bultosArr.length * 0.66)] || 10;
+  const stockHigh = listaFinal.filter(r => r.bultos >= p66).length;
+  const stockLow = listaFinal.filter(r => r.bultos < p33).length;
+
+  const margenNeg = listaFinal.filter(r =>
+    calcMargen(r.precioBulto, r.costoBase) < 0 ||
+    calcMargen(r.precioMedioPallet, r.costoBase) < 0 ||
+    calcMargen(r.precioPalletCerrado, r.costoBase) < 0
+  ).length;
+
+  document.getElementById('countAll').textContent = total;
+  document.getElementById('countOfertas').textContent = ofertas;
+  document.getElementById('countEditados').textContent = editados;
+  document.getElementById('countCosto').textContent = costoChanged;
+  document.getElementById('countStockHigh').textContent = stockHigh;
+  document.getElementById('countStockLow').textContent = stockLow;
+  document.getElementById('countMargenNeg').textContent = margenNeg;
+}
+
+function aplicarFiltroChip(data) {
+  if (activeFilter === 'all') return data;
+
+  const bultosArr = listaFinal.map(r => r.bultos).sort((a,b) => a - b);
+  const p33 = bultosArr[Math.floor(bultosArr.length * 0.33)] || 1;
+  const p66 = bultosArr[Math.floor(bultosArr.length * 0.66)] || 10;
+
+  switch (activeFilter) {
+    case 'ofertas':
+      return data.filter(r => r.esOferta);
+    case 'editados':
+      return data.filter(r => r.editado.bulto || r.editado.medio || r.editado.cerrado);
+    case 'costoChanged':
+      return data.filter(r => r.costoAnterior != null);
+    case 'stockHigh':
+      return data.filter(r => r.bultos >= p66);
+    case 'stockLow':
+      return data.filter(r => r.bultos < p33);
+    case 'margenNeg':
+      return data.filter(r =>
+        calcMargen(r.precioBulto, r.costoBase) < 0 ||
+        calcMargen(r.precioMedioPallet, r.costoBase) < 0 ||
+        calcMargen(r.precioPalletCerrado, r.costoBase) < 0
+      );
+    default:
+      return data;
+  }
+}
+
+function getCurrentFilteredData() {
+  const q = document.getElementById('searchInput').value.toLowerCase().trim();
+  let filtered = aplicarFiltroChip(listaFinal);
+  if (q) {
+    filtered = filtered.filter(r =>
+      r.codigo.toString().includes(q) || r.descripcion.toLowerCase().includes(q)
+    );
+  }
+  return filtered;
+}
+
+function getListTitle() {
+  if (activeFilter === 'ofertas') return 'OFERTAS ESPECIALES';
+  return 'Lista de Precios';
+}
+
+function filtrarTabla() {
+  const q = document.getElementById('searchInput').value.toLowerCase().trim();
+  const clearBtn = document.getElementById('clearSearch');
+  if (q) clearBtn.classList.add('visible'); else clearBtn.classList.remove('visible');
+
+  actualizarContadores();
+
+  const filtered = getCurrentFilteredData();
+
+  renderTabla(filtered, q);
+  document.getElementById('resultsStats').textContent = filtered.length + ' / ' + listaFinal.length + ' productos';
+  document.getElementById('resultsTitle').textContent = getListTitle();
+}
+
+function highlightText(text, query) {
+  if (!query) return text;
+  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp('(' + escaped + ')', 'gi');
+  return text.toString().replace(re, '<mark>$1</mark>');
+}
+
+function resetEdits(skipConfirm) {
+  if (!skipConfirm && !confirm('Descartar ediciones de la vista actual y volver a calcular con los márgenes actuales?\n\n(Los guardados en el navegador NO se borran, solo esta vista)')) return;
+  const margenBulto = parseFloat(document.getElementById('margenBulto').value) / 100;
+  const margenPallet = parseFloat(document.getElementById('margenPallet').value) / 100;
+  const margenCerrado = parseFloat(document.getElementById('margenPalletCerrado').value) / 100;
+  listaFinal.forEach(r => {
+    r.precioBulto = r.costoBase * (1 + margenBulto);
+    r.precioMedioPallet = r.costoBase * (1 + margenPallet);
+    r.precioPalletCerrado = r.costoBase * (1 + margenCerrado);
+    r.editado = { bulto: false, medio: false, cerrado: false };
+    r.costoAnterior = null;
+    r.precioBultoAnterior = null;
+    r.margenBultoAnterior = null;
+  });
+  filtrarTabla();
+}
+
+async function exportarExcel() {
+  const datosExport = getCurrentFilteredData();
+  if (datosExport.length === 0) { alert('No hay productos para exportar con los filtros actuales'); return; }
+
+  const esOfertas = activeFilter === 'ofertas';
+  const tituloExcel = esOfertas ? 'OFERTAS ESPECIALES' : 'LISTA DE PRECIOS';
+  const sheetName = esOfertas ? 'Ofertas' : 'Lista de Precios';
+
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'Distribuidora CompraloTodo';
+  const ws = wb.addWorksheet(sheetName, {
+    pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1 }
+  });
+
+  const DARK = '1A1A2E';
+  const DARK2 = '334155';
+  const BLUE = '1D4ED8';
+  const GREEN = '16A34A';
+  const ORANGE = 'C2410C';
+  const GREEN_TXT = '15803D';
+  const YELLOW_TXT = 'A16207';
+  const RED_TXT = 'DC2626';
+  const GRAY_BG = 'F8FAFC';
+  const BORDER_COLOR = 'E8ECF0';
+
+  const thinBorder = { style: 'thin', color: { argb: BORDER_COLOR } };
+  const borders = { top: thinBorder, bottom: thinBorder, left: thinBorder, right: thinBorder };
+
+  ws.columns = [
+    { width: 14 }, { width: 52 }, { width: 16 }, { width: 22 }, { width: 22 }, { width: 24 }
+  ];
+
+  // === FILA 1: Titulo grande ===
+  ws.mergeCells('A1:F1');
+  const titleCell = ws.getCell('A1');
+  titleCell.value = 'DISTRIBUIDORA COMPRALOTODO';
+  titleCell.font = { name: 'Calibri', size: 26, bold: true, color: { argb: 'FFFFFF' } };
+  titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: esOfertas ? 'D97706' : DARK } };
+  titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+  ws.getRow(1).height = 52;
+
+  // === FILA 2: Subtitulo fecha ===
+  ws.mergeCells('A2:F2');
+  const subCell = ws.getCell('A2');
+  const fechaStr = new Date().toLocaleDateString('es-AR', { day: '2-digit', month: 'long', year: 'numeric' }).toUpperCase();
+  subCell.value = tituloExcel + '  |  ' + fechaStr;
+  subCell.font = { name: 'Calibri', size: 12, color: { argb: 'FFFFFF' }, bold: true };
+  subCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: esOfertas ? 'F59E0B' : DARK2 } };
+  subCell.alignment = { horizontal: 'center', vertical: 'middle' };
+  ws.getRow(2).height = 28;
+
+  // === FILA 3: Headers tabla ===
+  const headers = ['Cod', 'Descripcion', 'Stock Bultos', 'Precio Bulto', 'Precio 1/2 Pallet', 'Precio Pallet Cerrado'];
+  const headerRow = ws.getRow(3);
+  headers.forEach((h, i) => {
+    const cell = headerRow.getCell(i + 1);
+    cell.value = h;
+    cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: '444444' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'E8ECF0' } };
+    cell.alignment = { horizontal: i <= 2 ? 'center' : 'right', vertical: 'middle' };
+    cell.border = borders;
+  });
+  headerRow.height = 28;
+
+  // Percentiles sobre la lista completa para mantener consistencia
+  const bultosArr = listaFinal.map(r => r.bultos).sort((a, b) => a - b);
+  const p33 = bultosArr[Math.floor(bultosArr.length * 0.33)] || 1;
+  const p66 = bultosArr[Math.floor(bultosArr.length * 0.66)] || 10;
+
+  // === FILAS DE DATOS ===
+  datosExport.forEach((r, idx) => {
+    const rowNum = 4 + idx;
+    const row = ws.getRow(rowNum);
+    const isEven = idx % 2 === 1;
+    const stockLevel = r.bultos >= p66 ? 'high' : r.bultos >= p33 ? 'mid' : 'low';
+
+    const values = [
+      r.codigo,
+      r.descripcion,
+      r.bultos,
+      Math.round(r.precioBulto * 100) / 100,
+      Math.round(r.precioMedioPallet * 100) / 100,
+      Math.round(r.precioPalletCerrado * 100) / 100,
+    ];
+
+    values.forEach((v, i) => {
+      const cell = row.getCell(i + 1);
+      cell.value = v;
+      cell.border = borders;
+      cell.font = { name: 'Calibri', size: 10 };
+      cell.alignment = { horizontal: i <= 2 ? 'center' : 'right', vertical: 'middle' };
+
+      if (isEven) {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: GRAY_BG } };
+      }
+
+      // Formato moneda
+      if (i >= 3) {
+        cell.numFmt = '"$"#,##0.00';
+      }
+    });
+
+    // Cod en bold
+    row.getCell(1).font = { name: 'Calibri', size: 10, bold: true };
+
+    // Stock color
+    const stockCell = row.getCell(3);
+    const stockColor = stockLevel === 'high' ? GREEN_TXT : stockLevel === 'mid' ? YELLOW_TXT : RED_TXT;
+    stockCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: stockColor } };
+
+    // Precio Bulto en azul
+    row.getCell(4).font = { name: 'Calibri', size: 10, bold: true, color: { argb: BLUE } };
+
+    // Precio 1/2 Pallet en verde
+    row.getCell(5).font = { name: 'Calibri', size: 10, bold: true, color: { argb: GREEN } };
+
+    // Precio Pallet Cerrado en naranja
+    row.getCell(6).font = { name: 'Calibri', size: 10, bold: true, color: { argb: ORANGE } };
+
+    row.height = 20;
+  });
+
+  // === FOOTER ===
+  const footerRowNum = 4 + datosExport.length + 1;
+  ws.mergeCells('A' + footerRowNum + ':F' + footerRowNum);
+  const footerCell = ws.getCell('A' + footerRowNum);
+  footerCell.value = 'Distribuidora CompraloTodo - Lista generada el ' +
+    new Date().toLocaleDateString('es-AR') + ' a las ' +
+    new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  footerCell.font = { name: 'Calibri', size: 8, italic: true, color: { argb: '94A3B8' } };
+  footerCell.alignment = { horizontal: 'center' };
+
+  // Descargar
+  const buffer = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const fecha = new Date().toISOString().slice(0, 10);
+  const prefix = esOfertas ? 'OFERTAS COMPRALOTODO ' : 'LISTA DE PRECIOS COMPRALOTODO ';
+  saveAs(blob, prefix + fecha + '.xlsx');
+}
+</script>
+</body>
+</html>
